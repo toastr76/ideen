@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Spark ⚡
 
-## Getting Started
+Minimalistische Quick-Capture-App für Ideen. Next.js (App Router) · Tailwind · Supabase · PWA.
 
-First, run the development server:
+- Passwortschutz per `APP_PASSWORD` (HMAC-signierter HttpOnly-Cookie, 90 Tage)
+- Datenbank komplett per RLS gesperrt – Zugriff nur serverseitig mit Service-Role-Key
+- Live-Sync zwischen Geräten über Supabase Realtime Broadcast (geheimer Channel)
+- Optimistic UI, Offline-Queue, `#tags`, Checklisten, Links, `code`, Archiv, Undo
+
+## 1. Supabase
+
+1. Projekt auf [supabase.com](https://supabase.com) anlegen.
+2. **SQL Editor** → Inhalt von `supabase/schema.sql` ausführen (idempotent – auch für Updates bestehender Installationen erneut ausführbar).
+3. **Project Settings → API**: `Project URL`, `anon`-Key und `service_role`-Key kopieren.
+4. Realtime ist standardmäßig aktiv. Falls unter **Realtime → Settings** „Allow public access“ deaktiviert ist, wieder aktivieren (Spark nutzt einen öffentlichen Broadcast-Channel mit geheimem, aus dem Passwort abgeleiteten Namen; es werden nur Sync-Signale, keine Inhalte gesendet).
+
+## 2. Lokal testen
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # Werte eintragen
+npm install
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Variable | Zweck |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase-Projekt-URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Nur für Realtime-Broadcast (kein Tabellenzugriff dank RLS) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger DB-Zugriff – **geheim** |
+| `APP_PASSWORD` | Passwort für den Lock-Screen |
+| `AUTH_SECRET` | Optional: eigenes Signatur-Secret (sonst aus `APP_PASSWORD` abgeleitet) |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> Der Cookie ist in Production `Secure`. `npm run build && npm start` über plain `http://` funktioniert in Chrome/Firefox auf `localhost`, in Safari nicht – dafür `npm run dev` nutzen.
+> Passwortänderung (oder `AUTH_SECRET`-Änderung) meldet alle Geräte ab.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 3. Vercel-Deployment
 
-## Learn More
+1. Repo zu GitHub pushen → auf [vercel.com](https://vercel.com) **Add New → Project** → Repo importieren (Framework: Next.js, keine weiteren Einstellungen nötig).
+2. Unter **Settings → Environment Variables** alle Variablen aus `.env.example` eintragen (Production + Preview).
+3. **Deploy**. Danach die URL auf dem Smartphone öffnen → „Zum Home-Bildschirm“ (iOS: Teilen-Menü, Android: Browser-Menü).
 
-To learn more about Next.js, take a look at the following resources:
+Alternativ per CLI: `npx vercel` und `npx vercel --prod`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Bedienung
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Taste | Aktion |
+| --- | --- |
+| `n` | Eingabefeld fokussieren |
+| `/` | Suche fokussieren |
+| `⌘/Ctrl + ↵` | Speichern (umschaltbar auf `↵`, dann `⇧↵` = Zeilenumbruch) |
+| `Esc` | Suche leeren / Bearbeiten abbrechen |
+| `?` | Shortcut-Übersicht |
+| Doppelklick | Idee bearbeiten |
 
-## Deploy on Vercel
+Syntax in Ideen: `#tag`, `` `code` ``, URLs, `- [ ] Aufgabe` / `- [x] erledigt`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Pro Karte: Status-Punkt (Wichtig / In Arbeit / Roh-Idee / Bereit / Inspiration), Fälligkeit, aufklappbare Unterpunkte, Kopieren als Markdown. Heute fällige und überfällige Ideen erscheinen oben unter **Fällig**. Diktieren per Mikrofon-Button (Chrome, Edge, Safari – nur über HTTPS oder `localhost`).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Icons neu erzeugen
+
+```bash
+node scripts/generate-icons.mjs
+```
