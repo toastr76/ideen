@@ -97,13 +97,6 @@ export async function isAuthenticated(): Promise<boolean> {
   return (await getSession()) !== null;
 }
 
-export function getDisplayNames(): { ownerName: string; partnerName: string } {
-  return {
-    ownerName: process.env.OWNER_NAME?.trim() || "Ich",
-    partnerName: process.env.PARTNER_NAME?.trim() || "Partnerin",
-  };
-}
-
 /** Geheime Realtime-Channel-Namen – nur für berechtigte Clients. */
 export function getChannelName(scope: "ideas" | "tasks"): string {
   // „ideas“ behält den bisherigen Namen → bestehende Clients bleiben kompatibel.

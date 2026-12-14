@@ -1,5 +1,6 @@
 import { after } from "next/server";
-import { getDisplayNames, requireSession } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
+import { getNamesFor } from "@/lib/names";
 import { sendPushToRoles } from "@/lib/push";
 import { getServiceClient } from "@/lib/supabase-server";
 import { PRIORITY_META, nameOf, otherRole, type Assignee, type Priority, type Role } from "@/lib/tasks";
@@ -19,8 +20,10 @@ function notifyNewTask(task: { id: string; title: string; priority: Priority; as
   const target = otherRole(by);
   if (task.is_done || (task.assigned_to !== target && task.assigned_to !== "both")) return;
   after(async () => {
+    // Absender so benennen, wie die Empfängerin/der Empfänger ihn selbst genannt hat.
+    const { names } = await getNamesFor(target);
     await sendPushToRoles([target], {
-      title: PUSH_TITLE[task.priority](nameOf(by, getDisplayNames())),
+      title: PUSH_TITLE[task.priority](nameOf(by, names)),
       body: task.title,
       tag: `task-${task.id}`,
       url: "/",

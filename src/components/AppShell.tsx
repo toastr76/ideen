@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { api } from "@/lib/api-client";
 import { createLocalStore } from "@/lib/local-store";
 import { logout } from "@/lib/push-client";
-import { isFor, type Names, type Role } from "@/lib/tasks";
+import { isFor, nameOf, otherRole, type Names, type Role } from "@/lib/tasks";
 import type { Idea, Task } from "@/lib/types";
 import { useTasks } from "@/hooks/useTasks";
 import { useNow, useOnline, useToday } from "@/hooks/useEnv";
+import { NameEditButton, NicknameWelcome, type SaveName } from "./NameSettings";
 import PushToggle from "./PushToggle";
 import SparkApp from "./SparkApp";
 import TabSwitcher, { type Tab } from "./TabSwitcher";
@@ -18,6 +20,8 @@ const tabStore = createLocalStore<Tab>("spark:tab", "tasks");
 interface Props {
   role: Role;
   names: Names;
+  /** Partnerin hat noch keinen Namen für den Owner gewählt. */
+  needsOwnerNickname?: boolean;
   initialTasks: Task[];
   tasksError: string | null;
   /** Nur für den Owner geladen. */
@@ -25,7 +29,15 @@ interface Props {
   ideasError: string | null;
 }
 
-export default function AppShell({ role, names, initialTasks, tasksError, initialIdeas, ideasError }: Props) {
+export default function AppShell({
+  role,
+  names: initialNames,
+  needsOwnerNickname = false,
+  initialTasks,
+  tasksError,
+  initialIdeas,
+  ideasError,
+}: Props) {
   const storedTab = useSyncExternalStore(tabStore.subscribe, tabStore.get, tabStore.getServer);
   // Partnerin sieht ausschließlich Aufgaben.
   const tab: Tab = role === "owner" && storedTab === "ideas" ? "ideas" : "tasks";
@@ -36,6 +48,25 @@ export default function AppShell({ role, names, initialTasks, tasksError, initia
   const showToast = useCallback((t: Omit<ToastData, "id">) => setToast({ ...t, id: Date.now() + Math.random() }), []);
   const dismissToast = useCallback(() => setToast(null), []);
   const showMessage = useCallback((message: string) => showToast({ message }), [showToast]);
+
+  const [names, setNames] = useState<Names>(initialNames);
+  const [askNickname, setAskNickname] = useState(role === "partner" && needsOwnerNickname);
+  // Default für „Standard behalten“: der Env-Name, solange noch nichts gespeichert ist.
+  const [defaultOwnerName] = useState(initialNames.ownerName);
+  const other = otherRole(role);
+
+  const saveName: SaveName = useCallback(
+    async (value) => {
+      const field = role === "partner" ? "ownerName" : "partnerName";
+      const next = await api<Names>("/api/settings/names", {
+        method: "POST",
+        body: JSON.stringify(value === null ? { useDefault: true } : { [field]: value }),
+      });
+      setNames({ ownerName: next.ownerName, partnerName: next.partnerName });
+      setAskNickname(false);
+    },
+    [role],
+  );
 
   const tasksApi = useTasks(initialTasks, role, {
     onError: showMessage,
@@ -57,7 +88,12 @@ export default function AppShell({ role, names, initialTasks, tasksError, initia
   }, []);
 
   const headerTop = role === "owner" ? <TabSwitcher tab={tab} onChange={switchTab} badge={badge} /> : undefined;
-  const pushToggle = <PushToggle onMessage={showMessage} />;
+  const headerActions = (
+    <>
+      <NameEditButton otherName={nameOf(other, names)} onSave={saveName} />
+      <PushToggle onMessage={showMessage} />
+    </>
+  );
 
   return (
     <>
@@ -77,7 +113,7 @@ export default function AppShell({ role, names, initialTasks, tasksError, initia
           now={now}
           active={tab === "tasks"}
           headerTop={headerTop}
-          headerActions={tab === "tasks" ? pushToggle : undefined}
+          headerActions={tab === "tasks" ? headerActions : undefined}
           showToast={showToast}
           onLogout={() => void logout()}
         />
@@ -91,10 +127,14 @@ export default function AppShell({ role, names, initialTasks, tasksError, initia
             initialIdeas={initialIdeas}
             initialError={ideasError}
             headerTop={headerTop}
-            headerActions={tab === "ideas" ? pushToggle : undefined}
+            headerActions={tab === "ideas" ? headerActions : undefined}
             active={tab === "ideas"}
           />
         </div>
+      )}
+
+      {askNickname && (
+        <NicknameWelcome partnerName={names.partnerName} defaultOwnerName={defaultOwnerName} onSave={saveName} />
       )}
     </>
   );

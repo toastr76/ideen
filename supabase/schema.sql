@@ -142,3 +142,27 @@ alter table public.push_subscriptions force row level security;
 revoke all on table public.push_subscriptions from anon, authenticated;
 grant usage on schema public to service_role;
 grant all on table public.push_subscriptions to service_role;
+
+-- ============================================================
+-- App-Einstellungen (Key-Value), z. B. selbst gewählte Spitznamen
+--   'partner_calls_owner' – so nennt die Partnerin den Owner
+--   'owner_calls_partner' – so nennt der Owner die Partnerin
+-- ============================================================
+
+create table if not exists public.app_settings (
+  key        text primary key,
+  value      text not null,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists app_settings_set_updated_at on public.app_settings;
+create trigger app_settings_set_updated_at
+  before update on public.app_settings
+  for each row execute function public.set_updated_at();
+
+alter table public.app_settings enable row level security;
+alter table public.app_settings force row level security;
+
+revoke all on table public.app_settings from anon, authenticated;
+grant usage on schema public to service_role;
+grant all on table public.app_settings to service_role;

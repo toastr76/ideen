@@ -1,4 +1,5 @@
-import { getDisplayNames, getSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
+import { getNamesFor } from "@/lib/names";
 import { getServiceClient } from "@/lib/supabase-server";
 import type { Idea, Task } from "@/lib/types";
 import LockScreen from "@/components/LockScreen";
@@ -33,15 +34,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
     return <LockScreen initialError={(login && LOGIN_ERRORS[login]) || null} />;
   }
   const isOwner = session.role === "owner";
-  const [tasks, ideas] = await Promise.all([
+  const [tasks, ideas, nameInfo] = await Promise.all([
     load<Task>("tasks"),
     // Ideen werden für die Partnerin gar nicht erst geladen.
     isOwner ? load<Idea>("ideas") : Promise.resolve({ rows: [] as Idea[], error: null }),
+    getNamesFor(session.role),
   ]);
   return (
     <AppShell
       role={session.role}
-      names={getDisplayNames()}
+      names={nameInfo.names}
+      needsOwnerNickname={nameInfo.needsOwnerNickname}
       initialTasks={tasks.rows}
       tasksError={tasks.error}
       initialIdeas={ideas.rows}
