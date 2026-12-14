@@ -6,6 +6,7 @@ import type { ClientIdea, Idea, IdeaExtras, IdeaPatch } from "@/lib/types";
 import type { Status } from "@/lib/status";
 import { createLocalStore } from "@/lib/local-store";
 import { isTypingTarget } from "@/lib/client-utils";
+import { logout } from "@/lib/push-client";
 import { useIdeas } from "@/hooks/useIdeas";
 import { useIsMac, useNow, useOnline, useToday } from "@/hooks/useEnv";
 import Composer from "./Composer";
@@ -50,9 +51,18 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
 export default function SparkApp({
   initialIdeas,
   initialError,
+  headerTop,
+  headerActions,
+  active = true,
 }: {
   initialIdeas: Idea[];
   initialError: string | null;
+  /** Zusätzliche Zeile oben im Header (z. B. Tab-Umschalter). */
+  headerTop?: React.ReactNode;
+  /** Zusätzliche Buttons rechts im Header (z. B. Push-Glocke). */
+  headerActions?: React.ReactNode;
+  /** Unsichtbar (anderer Tab) → keine Tastenkürzel. */
+  active?: boolean;
 }) {
   const [toast, setToast] = useState<ToastData | null>(
     initialError ? { id: 0, message: `Datenbank: ${initialError}`, duration: 8000 } : null,
@@ -174,13 +184,10 @@ export default function SparkApp({
     setActiveTag((prev) => (prev === tag ? null : tag));
   }, []);
 
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    window.location.reload();
-  }
 
   // ---------- Tastenkürzel ----------
   useEffect(() => {
+    if (!active) return;
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const typing = isTypingTarget(e.target);
@@ -214,7 +221,7 @@ export default function SparkApp({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [helpOpen, query, activeTag, statusFilter, view]);
+  }, [active, helpOpen, query, activeTag, statusFilter, view]);
 
   const isFiltering = deferredQuery.trim() !== "" || activeTag !== null || statusFilter !== null;
   const showToastMessage = useCallback((message: string) => showToast({ message }), [showToast]);
@@ -239,6 +246,7 @@ export default function SparkApp({
     <div className="min-h-dvh pb-[calc(var(--safe-bottom)+9rem)] md:pb-16">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-zinc-800/50 bg-bg/85 pt-[var(--safe-top)] backdrop-blur-xl">
+        {headerTop}
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-4">
           <button
             type="button"
@@ -312,6 +320,7 @@ export default function SparkApp({
                 <span className="text-xs tabular-nums text-zinc-600">{archivedCount}</span>
               )}
             </button>
+            {headerActions}
             <ExportMenu getIdeas={getVisibleIdeas} onDone={showToastMessage} />
             <button
               type="button"

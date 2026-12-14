@@ -37,7 +37,8 @@ export async function POST(request: Request) {
       : Response.json({ error: "Ungültige Anfrage" }, { status: 400 });
   }
 
-  if (!verifyPassword(password)) {
+  const role = verifyPassword(password);
+  if (!role) {
     // Brute-Force bremsen
     await new Promise((r) => setTimeout(r, 600));
     return isForm
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
   }
 
   const res = isForm ? redirectTo("/") : NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE, createSessionToken(), {
+  res.cookies.set(SESSION_COOKIE, createSessionToken(role), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",

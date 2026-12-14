@@ -1,23 +1,23 @@
-import { isAuthenticated } from "@/lib/auth";
+import { getDisplayNames, getSession } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
-import type { Idea } from "@/lib/types";
+import type { Idea, Task } from "@/lib/types";
 import LockScreen from "@/components/LockScreen";
-import SparkApp from "@/components/SparkApp";
+import AppShell from "@/components/AppShell";
 
 // Private App: immer pro Request rendern, nie prerendern/cachen.
 export const dynamic = "force-dynamic";
 
-async function loadIdeas(): Promise<{ ideas: Idea[]; error: string | null }> {
+async function load<T>(table: "ideas" | "tasks"): Promise<{ rows: T[]; error: string | null }> {
   try {
     const { data, error } = await getServiceClient()
-      .from("ideas")
+      .from(table)
       .select("*")
       .order("created_at", { ascending: false })
       .limit(2000);
-    if (error) return { ideas: [], error: error.message };
-    return { ideas: (data ?? []) as Idea[], error: null };
+    if (error) return { rows: [], error: error.message };
+    return { rows: (data ?? []) as T[], error: null };
   } catch (e) {
-    return { ideas: [], error: e instanceof Error ? e.message : "Unbekannter Fehler" };
+    return { rows: [], error: e instanceof Error ? e.message : "Unbekannter Fehler" };
   }
 }
 
@@ -27,10 +27,25 @@ const LOGIN_ERRORS: Record<string, string> = {
 };
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ login?: string }> }) {
-  if (!(await isAuthenticated())) {
+  const session = await getSession();
+  if (!session) {
     const { login } = await searchParams;
     return <LockScreen initialError={(login && LOGIN_ERRORS[login]) || null} />;
   }
-  const { ideas, error } = await loadIdeas();
-  return <SparkApp initialIdeas={ideas} initialError={error} />;
+  const isOwner = session.role === "owner";
+  const [tasks, ideas] = await Promise.all([
+    load<Task>("tasks"),
+    // Ideen werden für die Partnerin gar nicht erst geladen.
+    isOwner ? load<Idea>("ideas") : Promise.resolve({ rows: [] as Idea[], error: null }),
+  ]);
+  return (
+    <AppShell
+      role={session.role}
+      names={getDisplayNames()}
+      initialTasks={tasks.rows}
+      tasksError={tasks.error}
+      initialIdeas={ideas.rows}
+      ideasError={ideas.error}
+    />
+  );
 }

@@ -1,4 +1,4 @@
-import { isAuthenticated, unauthorized } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { extractTags } from "@/lib/tags";
 import { parseExtras } from "@/lib/validate";
@@ -10,7 +10,9 @@ type Ctx = { params: Promise<{ id: string }> };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function PATCH(request: Request, { params }: Ctx) {
-  if (!(await isAuthenticated())) return unauthorized();
+  // Ideen sind privat: nur der Owner hat Zugriff (Partnerin → 403).
+  const auth = await requireSession("owner");
+  if (auth.error) return auth.error;
   const { id } = await params;
   if (!UUID_RE.test(id)) return Response.json({ error: "Ungültige ID" }, { status: 400 });
 
@@ -50,7 +52,9 @@ export async function PATCH(request: Request, { params }: Ctx) {
 }
 
 export async function DELETE(_request: Request, { params }: Ctx) {
-  if (!(await isAuthenticated())) return unauthorized();
+  // Ideen sind privat: nur der Owner hat Zugriff (Partnerin → 403).
+  const auth = await requireSession("owner");
+  if (auth.error) return auth.error;
   const { id } = await params;
   if (!UUID_RE.test(id)) return Response.json({ error: "Ungültige ID" }, { status: 400 });
 

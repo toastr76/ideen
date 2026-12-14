@@ -1,4 +1,4 @@
-import { isAuthenticated, unauthorized } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { extractTags } from "@/lib/tags";
 import { parseExtras } from "@/lib/validate";
@@ -9,7 +9,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_LEN = 20000;
 
 export async function GET() {
-  if (!(await isAuthenticated())) return unauthorized();
+  // Ideen sind privat: nur der Owner hat Zugriff (Partnerin → 403).
+  const auth = await requireSession("owner");
+  if (auth.error) return auth.error;
   const { data, error } = await getServiceClient()
     .from("ideas")
     .select("*")
@@ -20,7 +22,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAuthenticated())) return unauthorized();
+  // Ideen sind privat: nur der Owner hat Zugriff (Partnerin → 403).
+  const auth = await requireSession("owner");
+  if (auth.error) return auth.error;
 
   let body: Record<string, unknown>;
   try {

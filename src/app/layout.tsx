@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Spark",
-  description: "Ideen blitzschnell festhalten.",
+  description: "Gemeinsame Aufgaben & Ideen blitzschnell festhalten.",
   applicationName: "Spark",
   manifest: "/manifest.json",
   robots: { index: false, follow: false },
@@ -38,7 +39,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="de" className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-      <body className="bg-bg text-zinc-200">{children}</body>
+      <body className="bg-bg text-zinc-200">
+        {children}
+        <ServiceWorkerRegister />
+      </body>
     </html>
   );
 }

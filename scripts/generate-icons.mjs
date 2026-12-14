@@ -76,6 +76,28 @@ function render(size, { radius, scale }) {
   return encodePng(size, size, px);
 }
 
+/** Monochromes Badge (weiß auf transparent) für Android-Benachrichtigungen. */
+function renderBadge(size) {
+  const SS = 4;
+  const px = Buffer.alloc(size * size * 4);
+  const polys = shapes(1.15).map((poly) => poly.map(([x, y]) => [x * size, y * size]));
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let cov = 0;
+      for (let sy = 0; sy < SS; sy++) {
+        for (let sx = 0; sx < SS; sx++) {
+          const fx = x + (sx + 0.5) / SS, fy = y + (sy + 0.5) / SS;
+          if (polys.some((p) => inPoly(fx, fy, p))) cov++;
+        }
+      }
+      const o = (y * size + x) * 4;
+      px[o] = px[o + 1] = px[o + 2] = 255;
+      px[o + 3] = Math.round((cov / (SS * SS)) * 255);
+    }
+  }
+  return encodePng(size, size, px);
+}
+
 const CRC = new Uint32Array(256).map((_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -128,6 +150,7 @@ function svg() {
 const targets = [
   ["icon-192.png", 192, { radius: 0.22, scale: 1 }],
   ["icon-512.png", 512, { radius: 0.22, scale: 1 }],
+  ["icon-maskable-192.png", 192, { radius: 0, scale: 0.72 }],
   ["icon-maskable-512.png", 512, { radius: 0, scale: 0.72 }],
   ["apple-touch-icon.png", 180, { radius: 0, scale: 0.86 }],
   ["favicon-32.png", 32, { radius: 0.22, scale: 1.1 }],
@@ -136,5 +159,7 @@ for (const [name, size, opts] of targets) {
   writeFileSync(join(OUT, name), render(size, opts));
   console.log("✓", name);
 }
+writeFileSync(join(OUT, "badge-72.png"), renderBadge(72));
+console.log("✓ badge-72.png");
 writeFileSync(join(OUT, "icon.svg"), svg());
 console.log("✓ icon.svg");

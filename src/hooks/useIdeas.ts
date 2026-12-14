@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
+import { api, HttpError, isNetworkError } from "@/lib/api-client";
+import { useRealtimeSync } from "./useRealtimeSync";
 import { createLocalStore } from "@/lib/local-store";
 import { extractTags } from "@/lib/tags";
 import { uuid } from "@/lib/client-utils";
@@ -11,43 +12,11 @@ import { normalizeIdea, type ClientIdea, type Idea, type IdeaExtras, type IdeaPa
 const pendingStore = createLocalStore<ClientIdea[]>("spark:pending", []);
 
 const DELETE_DELAY = 5000;
-const SYNC_EVENT = "sync";
 
 interface Options {
   onError?: (message: string) => void;
   onUnauthorized?: () => void;
 }
-
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    let msg = `Fehler ${res.status}`;
-    try {
-      const body = (await res.json()) as { error?: string };
-      if (body.error) msg = body.error;
-    } catch {
-      // ignore
-    }
-    throw new HttpError(res.status, msg);
-  }
-  return (await res.json()) as T;
-}
-
-/** Netzwerkfehler (offline, DNS, abgebrochen) statt HTTP-Fehler. */
-const isNetworkError = (e: unknown) => !(e instanceof HttpError);
 
 function upsertIdea(list: Idea[], idea: Idea): Idea[] {
   const i = list.findIndex((x) => x.id === idea.id);
@@ -60,7 +29,6 @@ function upsertIdea(list: Idea[], idea: Idea): Idea[] {
 export function useIdeas(initialIdeas: Idea[], options: Options = {}) {
   const [serverIdeas, setServerIdeas] = useState<Idea[]>(() => initialIdeas.map(normalizeIdea));
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [realtime, setRealtime] = useState<"off" | "connecting" | "live">("off");
   const pending = useSyncExternalStore(pendingStore.subscribe, pendingStore.get, pendingStore.getServer);
 
   const optionsRef = useRef(options);
@@ -68,7 +36,6 @@ export function useIdeas(initialIdeas: Idea[], options: Options = {}) {
     optionsRef.current = options;
   });
 
-  const channelRef = useRef<RealtimeChannel | null>(null);
   const mutationSeq = useRef(0);
   const inflight = useRef(0);
   const flushing = useRef(false);
@@ -84,14 +51,6 @@ export function useIdeas(initialIdeas: Idea[], options: Options = {}) {
     }
     const msg = e instanceof Error ? e.message : "Unbekannter Fehler";
     optionsRef.current.onError?.(isNetworkError(e) ? "Keine Verbindung" : msg);
-  }, []);
-
-  const broadcast = useCallback(() => {
-    const ch = channelRef.current;
-    if (!ch) return;
-    void ch
-      .send({ type: "broadcast", event: SYNC_EVENT, payload: { t: Date.now() } })
-      .catch(() => {});
   }, []);
 
   // ---------- Laden ----------
@@ -117,6 +76,12 @@ export function useIdeas(initialIdeas: Idea[], options: Options = {}) {
       }, delay);
     },
     [refresh],
+  );
+
+  const { realtime, broadcast } = useRealtimeSync(
+    "ideas",
+    () => scheduleRefresh(),
+    () => optionsRef.current.onUnauthorized?.(),
   );
 
   // ---------- Offline-Queue senden ----------
@@ -332,50 +297,6 @@ export function useIdeas(initialIdeas: Idea[], options: Options = {}) {
     window.addEventListener("pagehide", onHide);
     return () => window.removeEventListener("pagehide", onHide);
   }, [commitDelete]);
-
-  // Supabase Realtime Broadcast über geheimen Channel.
-  useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !anon) return;
-
-    let cancelled = false;
-    let client: SupabaseClient | null = null;
-    let channel: RealtimeChannel | null = null;
-
-    (async () => {
-      try {
-        const me = await api<{ channel: string }>("/api/auth/me");
-        if (cancelled) return;
-        setRealtime("connecting");
-        client = createClient(url, anon, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
-        channel = client
-          .channel(me.channel, { config: { broadcast: { self: false, ack: false } } })
-          .on("broadcast", { event: SYNC_EVENT }, () => scheduleRefresh())
-          .subscribe((status) => {
-            if (cancelled) return;
-            if (status === "SUBSCRIBED") {
-              setRealtime("live");
-              // Verpasste Änderungen während Verbindungsabbruch nachholen.
-              scheduleRefresh();
-            } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-              setRealtime("connecting");
-            }
-          });
-        channelRef.current = channel;
-      } catch (e) {
-        if (e instanceof HttpError && e.status === 401) optionsRef.current.onUnauthorized?.();
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      channelRef.current = null;
-      if (client && channel) void client.removeChannel(channel);
-    };
-  }, [scheduleRefresh]);
 
   useEffect(
     () => () => {

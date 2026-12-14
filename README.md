@@ -1,8 +1,9 @@
 # Spark ⚡
 
-Minimalistische Quick-Capture-App für Ideen. Next.js (App Router) · Tailwind · Supabase · PWA.
+Minimalistische App für gemeinsame Aufgaben (zu zweit) und private Ideen. Next.js (App Router) · Tailwind · Supabase · PWA · Web-Push.
 
-- Passwortschutz per `APP_PASSWORD` (HMAC-signierter HttpOnly-Cookie, 90 Tage)
+- Zwei Rollen: `APP_PASSWORD` → **Owner** (Tabs *Aufgaben* + *Ideen*), `PARTNER_PASSWORD` → **Partnerin** (nur *Aufgaben*, `/api/ideas` → 403)
+- Passwortschutz per HMAC-signiertem HttpOnly-Cookie (90 Tage, Rolle im Token)
 - Datenbank komplett per RLS gesperrt – Zugriff nur serverseitig mit Service-Role-Key
 - Live-Sync zwischen Geräten über Supabase Realtime Broadcast (geheimer Channel)
 - Optimistic UI, Offline-Queue, `#tags`, Checklisten, Links, `code`, Archiv, Undo
@@ -29,6 +30,12 @@ npm run dev                  # http://localhost:3000
 | `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger DB-Zugriff – **geheim** |
 | `APP_PASSWORD` | Passwort für den Lock-Screen |
 | `AUTH_SECRET` | Optional: eigenes Signatur-Secret (sonst aus `APP_PASSWORD` abgeleitet) |
+| `PARTNER_PASSWORD` | Optional: Passwort der Partnerin (nur Aufgaben-Tab) |
+| `OWNER_NAME` / `PARTNER_NAME` | Anzeigenamen (Fallback „Ich“ / „Partnerin“) |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web-Push – erzeugen mit `npx web-push generate-vapid-keys` |
+| `VAPID_SUBJECT` | Kontakt für Push-Dienste (Fallback `mailto:spark@example.com`) |
+| `CRON_SECRET` | Schutz für `/api/cron/reminders` |
+| `APP_TIMEZONE` | Optional, Fallback `Europe/Berlin` (Datum für wiederkehrende Aufgaben) |
 
 > Der Cookie ist in Production `Secure`. `npm run build && npm start` über plain `http://` funktioniert in Chrome/Firefox auf `localhost`, in Safari nicht – dafür `npm run dev` nutzen.
 > Passwortänderung (oder `AUTH_SECRET`-Änderung) meldet alle Geräte ab.
@@ -40,6 +47,16 @@ npm run dev                  # http://localhost:3000
 3. **Deploy**. Danach die URL auf dem Smartphone öffnen → „Zum Home-Bildschirm“ (iOS: Teilen-Menü, Android: Browser-Menü).
 
 Alternativ per CLI: `npx vercel` und `npx vercel --prod`.
+
+## Push-Erinnerungen (Cron)
+
+`GET /api/cron/reminders` verschickt 3-Stunden-Erinnerungen und „Heute fällig“-Pushes (Ruhezeit 22–8 Uhr Berlin, Fälligkeiten ab 8:30). Vercel Hobby erlaubt nur **einen** Cron pro Tag – deshalb gibt es bewusst **keine** `vercel.json`. Stattdessen einen externen Dienst (z. B. cron-job.org) alle 15–30 Minuten aufrufen lassen:
+
+```
+https://<deine-domain>/api/cron/reminders?secret=<CRON_SECRET>
+```
+
+(oder mit Header `Authorization: Bearer <CRON_SECRET>`). Die Glocke im Header aktiviert Push pro Gerät; auf dem iPhone geht das nur in der installierten Home-Bildschirm-App.
 
 ## Bedienung
 
